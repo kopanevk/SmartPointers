@@ -1,13 +1,21 @@
 ﻿#include "ArraySequence.h"
 #include <stdexcept>
+#include <limits>
 
 
 template <class T>
 void ArraySequence<T>::EnsureCapacity(int required) {
+    if (required < 0)
+        throw std::length_error("Sequence is too large");
     if (required <= capacity_) return;
     int newCapacity = (capacity_ == 0) ? 1 : capacity_;
-    while (newCapacity < required)
+    while (newCapacity < required) {
+        if (newCapacity > std::numeric_limits<int>::max() / 2) {
+            newCapacity = required;
+            break;
+        }
         newCapacity *= 2;
+    }
     items_.Resize(newCapacity);
     capacity_ = newCapacity;
 }
@@ -41,6 +49,17 @@ ArraySequence<T>::ArraySequence(const ArraySequence<T>& other)
 }
 
 template <class T>
+ArraySequence<T>& ArraySequence<T>::operator=(const ArraySequence<T>& other) {
+    if (this != &other) {
+        DynamicArray<T> incoming(other.items_);
+        items_ = std::move(incoming);
+        size_ = other.size_;
+        capacity_ = other.capacity_;
+    }
+    return *this;
+}
+
+template <class T>
 const T& ArraySequence<T>::GetFirst() const {
     if (size_ == 0) throw std::out_of_range("Sequence is empty");
     return items_.Get(0);
@@ -66,17 +85,23 @@ int ArraySequence<T>::GetLength() const {
 
 template <class T>
 void ArraySequence<T>::AppendInternal(const T& item) {
+    if (size_ == std::numeric_limits<int>::max())
+        throw std::length_error("Sequence is too large");
+    T value(item);
     EnsureCapacity(size_ + 1);
-    items_.Set(size_, item);
+    items_.Set(size_, value);
     ++size_;
 }
 
 template <class T>
 void ArraySequence<T>::PrependInternal(const T& item) {
+    if (size_ == std::numeric_limits<int>::max())
+        throw std::length_error("Sequence is too large");
+    T value(item);
     EnsureCapacity(size_ + 1);
     for (int i = size_; i > 0; --i)
         items_.Set(i, items_.Get(i - 1));
-    items_.Set(0, item);
+    items_.Set(0, value);
     ++size_;
 }
 
@@ -84,10 +109,13 @@ template <class T>
 void ArraySequence<T>::InsertAtInternal(const T& item, int index) {
     if (index < 0 || index > size_)
         throw std::out_of_range("Index is out of range");
+    if (size_ == std::numeric_limits<int>::max())
+        throw std::length_error("Sequence is too large");
+    T value(item);
     EnsureCapacity(size_ + 1);
     for (int i = size_; i > index; --i)
         items_.Set(i, items_.Get(i - 1));
-    items_.Set(index, item);
+    items_.Set(index, value);
     ++size_;
 }
 
@@ -104,6 +132,7 @@ void ArraySequence<T>::RemoveAtInternal(int index) {
         throw std::out_of_range("Index is out of range");
     for (int i = index; i < size_ - 1; ++i)
         items_.Set(i, items_.Get(i + 1));
+    items_.Set(size_ - 1, T());
     --size_;
 }
 
@@ -111,46 +140,49 @@ void ArraySequence<T>::RemoveAtInternal(int index) {
 template <class T>
 Sequence<T>* ArraySequence<T>::Append(const T& item) {
     ArraySequence<T>* instance = GetInstance();
+    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
     instance->AppendInternal(item);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ArraySequence<T>::Prepend(const T& item) {
     ArraySequence<T>* instance = GetInstance();
+    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
     instance->PrependInternal(item);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ArraySequence<T>::InsertAt(const T& item, int index) {
+    if (index < 0 || index > size_)
+        throw std::out_of_range("Index is out of range");
     ArraySequence<T>* instance = GetInstance();
+    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
     instance->InsertAtInternal(item, index);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ArraySequence<T>::GetSubsequence(int startIndex, int endIndex) const {
     if (startIndex < 0 || endIndex >= size_ || startIndex > endIndex)
         throw std::out_of_range("Invalid range");
-    MutableArraySequence<T>* result = new MutableArraySequence<T>();
+    UnqPtr<MutableArraySequence<T>> result(new MutableArraySequence<T>());
     for (int i = startIndex; i <= endIndex; ++i)
         result->AppendInternal(items_.Get(i));
-    return result;
+    return result.Release();
 }
 
 template <class T>
 Sequence<T>* ArraySequence<T>::Concat(const Sequence<T>& other) const {
-    MutableArraySequence<T>* result = new MutableArraySequence<T>();
+    UnqPtr<MutableArraySequence<T>> result(new MutableArraySequence<T>());
     for (int i = 0; i < size_; ++i)
         result->AppendInternal(items_.Get(i));
 
-    auto* en = other.GetEnumerator();
+    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
     while (en->MoveNext())
         result->AppendInternal(en->GetCurrent());
-    delete en;
-
-    return result;
+    return result.Release();
 }
 
 template <class T>
@@ -221,7 +253,13 @@ ArraySequence<T>* ImmutableArraySequence<T>::Clone() const {
 // Builder
 
 template <class T>
+void MutableArraySequence<T>::Builder::EnsureSequence() {
+    if (!seq_) seq_.Reset(new MutableArraySequence<T>());
+}
+
+template <class T>
 typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::Append(const T& item) {
+    EnsureSequence();
     seq_->AppendInternal(item);
     return *this;
 }
@@ -232,6 +270,7 @@ typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::App
         throw std::invalid_argument("Count cannot be negative");
     if (items == nullptr && count > 0)
         throw std::invalid_argument("Items cannot be null");
+    EnsureSequence();
     for (int i = 0; i < count; ++i)
         seq_->AppendInternal(items[i]);
     return *this;
@@ -239,16 +278,16 @@ typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::App
 
 template <class T>
 typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::AppendSequence(const Sequence<T>& other) {
-    auto* en = other.GetEnumerator();
+    EnsureSequence();
+    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
     while (en->MoveNext())
         seq_->AppendInternal(en->GetCurrent());
-    delete en;
     return *this;
 }
 
 template <class T>
 MutableArraySequence<T>* MutableArraySequence<T>::Builder::Build() {
-    MutableArraySequence<T>* result = seq_;
-    seq_ = new MutableArraySequence<T>();
-    return result;
+    UnqPtr<MutableArraySequence<T>> replacement(new MutableArraySequence<T>());
+    if (seq_) seq_.Swap(replacement);
+    return replacement.Release();
 }

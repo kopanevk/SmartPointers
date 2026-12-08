@@ -1,12 +1,14 @@
 ﻿#pragma once
 
 #include "IEnumerator.h"
+#include <smartpointers/UnqPtr.h>
+#include <stdexcept>
 
 template <class T>
 class LinkedList {
 private:
     struct Node;
-    Node* head_;
+    UnqPtr<Node> head_;
     Node* tail_;
     int length_;
 
@@ -18,7 +20,9 @@ public:
     LinkedList();
     LinkedList(const T* items, int count);
     LinkedList(const LinkedList<T>& other);
+    LinkedList(LinkedList<T>&& other) noexcept;
     LinkedList<T>& operator=(const LinkedList<T>& other);
+    LinkedList<T>& operator=(LinkedList<T>&& other) noexcept;
     ~LinkedList();
 
     const T& GetFirst() const;
@@ -31,6 +35,7 @@ public:
     void InsertAt(const T& item, int index);
 
     void PopFront();
+    void Swap(LinkedList<T>& other) noexcept;
 
     LinkedList<T> Concat(const LinkedList<T>& list) const;
     LinkedList<T> GetSubList(int startIndex, int endIndex) const;
@@ -55,7 +60,7 @@ public:
             }
 
             current_ = next_;
-            next_ = next_->next;
+            next_ = next_->next.Get();
 
             return true;
         }
@@ -75,7 +80,7 @@ public:
     };
 
     IEnumerator<T>* GetEnumerator() const {
-        return new Enumerator(head_);
+        return new Enumerator(head_.Get());
     }
 };
 

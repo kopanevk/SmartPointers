@@ -1,0 +1,18 @@
+utc=2026-11-15T15:07:17Z
+compiler=Apple LLVM 17.0.0 (clang-1700.6.4.2)
+flags=-std=c++17 -Wall -Wextra -Wpedantic -g -O2
+system=Darwin
+release=25.6.0
+architecture=arm64
+clock=steady_clock
+threads=1
+object_bytes=16
+unq_bytes=24
+shrd_bytes=32
+rounds=5
+max_objects=1000000
+memory_limit_mib=512
+small_case_objects_per_round=10000
+memory=allocator usable bytes (malloc_size/malloc_usable_size), not RSS
+timing=allocation counters enabled; median whole round by total time
+std_shared=std::make_shared (combined allocation)

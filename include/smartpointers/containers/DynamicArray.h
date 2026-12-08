@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "IEnumerator.h"
+#include <smartpointers/UnqPtr.h>
 #include <stdexcept>
 
 template <class T>
@@ -10,8 +11,10 @@ public:
     DynamicArray(int size);
     DynamicArray(const T* items, int count);
     DynamicArray(const DynamicArray<T>& other);
+    DynamicArray(DynamicArray<T>&& other) noexcept;
 
     DynamicArray<T>& operator=(const DynamicArray<T>& other);
+    DynamicArray<T>& operator=(DynamicArray<T>&& other) noexcept;
 
     ~DynamicArray();
 
@@ -19,6 +22,7 @@ public:
     int GetSize() const;
     void Set(int index, const T& value);
     void Resize(int newSize);
+    void Swap(DynamicArray<T>& other) noexcept;
 
     T& operator[](int index);
     const T& operator[](int index) const;
@@ -54,7 +58,7 @@ public:
     }
 
 private:
-    T* data_;
+    UnqPtr<T[]> data_;
     int size_;
 
     void CheckIndex(int index) const;

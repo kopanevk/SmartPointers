@@ -1,0 +1,6 @@
+/build/
+*.dSYM/
+__pycache__/
+.DS_Store
+/results/full/
+/results/quick/

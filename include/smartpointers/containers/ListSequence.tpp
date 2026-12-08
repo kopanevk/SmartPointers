@@ -8,12 +8,8 @@ ListSequence<T>::ListSequence()
 }
 
 template <class T>
-ListSequence<T>::ListSequence(const T* items, int count) {
-    if (count < 0)
-        throw std::invalid_argument("Count cannot be negative");
-    if (items == nullptr && count > 0)
-        throw std::invalid_argument("Items cannot be null");
-    items_ = LinkedList<T>(items, count);
+ListSequence<T>::ListSequence(const T* items, int count)
+    : items_(items, count) {
 }
 
 template <class T>
@@ -65,22 +61,27 @@ void ListSequence<T>::InsertAtInternal(const T& item, int index) {
 template <class T>
 Sequence<T>* ListSequence<T>::Append(const T& item) {
     ListSequence<T>* instance = GetInstance();
+    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
     instance->AppendInternal(item);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ListSequence<T>::Prepend(const T& item) {
     ListSequence<T>* instance = GetInstance();
+    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
     instance->PrependInternal(item);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ListSequence<T>::InsertAt(const T& item, int index) {
+    if (index < 0 || index > GetLength())
+        throw std::out_of_range("Index is out of range");
     ListSequence<T>* instance = GetInstance();
+    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
     instance->InsertAtInternal(item, index);
-    return instance;
+    return copy ? copy.Release() : instance;
 }
 
 template <class T>
@@ -94,19 +95,15 @@ Sequence<T>* ListSequence<T>::GetSubsequence(int startIndex, int endIndex) const
 
 template <class T>
 Sequence<T>* ListSequence<T>::Concat(const Sequence<T>& other) const {
-    MutableListSequence<T>* result = new MutableListSequence<T>();
+    UnqPtr<MutableListSequence<T>> result(new MutableListSequence<T>());
 
-    auto* en1 = this->GetEnumerator();
+    UnqPtr<IEnumerator<T>> en1(this->GetEnumerator());
     while (en1->MoveNext())
         result->AppendInternal(en1->GetCurrent());
-    delete en1;
-
-    auto* en2 = other.GetEnumerator();
+    UnqPtr<IEnumerator<T>> en2(other.GetEnumerator());
     while (en2->MoveNext())
         result->AppendInternal(en2->GetCurrent());
-    delete en2;
-
-    return result;
+    return result.Release();
 }
 
 template <class T>
@@ -192,8 +189,14 @@ ListSequence<T>* ImmutableListSequence<T>::Clone() const {
 // Builder
 
 template <class T>
+void MutableListSequence<T>::Builder::EnsureSequence() {
+    if (!seq_) seq_.Reset(new MutableListSequence<T>());
+}
+
+template <class T>
 typename MutableListSequence<T>::Builder&
 MutableListSequence<T>::Builder::Append(const T& item) {
+    EnsureSequence();
     seq_->Append(item);
     return *this;
 }
@@ -205,6 +208,7 @@ MutableListSequence<T>::Builder::AppendAll(const T* items, int count) {
         throw std::invalid_argument("Count cannot be negative");
     if (items == nullptr && count > 0)
         throw std::invalid_argument("Items cannot be null");
+    EnsureSequence();
     for (int i = 0; i < count; i++)
         seq_->Append(items[i]);
     return *this;
@@ -213,17 +217,17 @@ MutableListSequence<T>::Builder::AppendAll(const T* items, int count) {
 template <class T>
 typename MutableListSequence<T>::Builder&
 MutableListSequence<T>::Builder::AppendSequence(const Sequence<T>& other) {
-    auto* en = other.GetEnumerator();
+    EnsureSequence();
+    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
     while (en->MoveNext())
         seq_->Append(en->GetCurrent());
-    delete en;
     return *this;
 }
 
 template <class T>
 MutableListSequence<T>*
 MutableListSequence<T>::Builder::Build() {
-    MutableListSequence<T>* result = seq_;
-    seq_ = new MutableListSequence<T>();
-    return result;
+    UnqPtr<MutableListSequence<T>> replacement(new MutableListSequence<T>());
+    if (seq_) seq_.Swap(replacement);
+    return replacement.Release();
 }

@@ -11,6 +11,7 @@ public:
     ArraySequence();
     ArraySequence(const T* items, int count);
     ArraySequence(const ArraySequence<T>& other);
+    ArraySequence<T>& operator=(const ArraySequence<T>& other);
     virtual ~ArraySequence() = default;
 
     const T& GetFirst() const override;
@@ -79,16 +80,22 @@ public:
     MutableArraySequence();
     MutableArraySequence(const T* items, int count);
     MutableArraySequence(const MutableArraySequence<T>& other);
+    MutableArraySequence<T>& operator=(const MutableArraySequence<T>& other) = default;
 
     void Set(int index, const T& value);
     void RemoveAt(int index);
 
     class Builder {
     private:
-        MutableArraySequence<T>* seq_;
+        UnqPtr<MutableArraySequence<T>> seq_;
+        void EnsureSequence();
     public:
         Builder() : seq_(new MutableArraySequence<T>()) {}
-        ~Builder() { delete seq_; }
+        Builder(const Builder& other) = delete;
+        Builder& operator=(const Builder& other) = delete;
+        Builder(Builder&& other) noexcept = default;
+        Builder& operator=(Builder&& other) noexcept = default;
+        ~Builder() = default;
 
         Builder& Append(const T& item);
         Builder& AppendAll(const T* items, int count);
@@ -108,6 +115,7 @@ public:
     ImmutableArraySequence();
     ImmutableArraySequence(const T* items, int count);
     ImmutableArraySequence(const ImmutableArraySequence<T>& other);
+    ImmutableArraySequence<T>& operator=(const ImmutableArraySequence<T>& other) = default;
 
 protected:
     ArraySequence<T>* GetInstance() override;

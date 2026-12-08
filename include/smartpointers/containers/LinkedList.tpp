@@ -4,20 +4,20 @@
 template <class T>
 struct LinkedList<T>::Node {
     T data;
-    Node* next;
-    Node(const T& value, Node* nextNode = nullptr)
-        : data(value), next(nextNode) {
+    UnqPtr<Node> next;
+    Node(const T& value)
+        : data(value), next() {
     }
 };
 
 template <class T>
 LinkedList<T>::LinkedList()
-    : head_(nullptr), tail_(nullptr), length_(0) {
+    : head_(), tail_(nullptr), length_(0) {
 }
 
 template <class T>
 LinkedList<T>::LinkedList(const T* items, int count)
-    : head_(nullptr), tail_(nullptr), length_(0) {
+    : LinkedList() {
     if (count < 0)
         throw std::invalid_argument("Count cannot be negative");
     if (items == nullptr && count > 0)
@@ -28,23 +28,35 @@ LinkedList<T>::LinkedList(const T* items, int count)
 
 template <class T>
 LinkedList<T>::LinkedList(const LinkedList<T>& other)
-    : head_(nullptr), tail_(nullptr), length_(0) {
-    Node* current = other.head_;
+    : LinkedList() {
+    Node* current = other.head_.Get();
     while (current != nullptr) {
         Append(current->data);
-        current = current->next;
+        current = current->next.Get();
     }
+}
+
+template <class T>
+LinkedList<T>::LinkedList(LinkedList<T>&& other) noexcept
+    : head_(std::move(other.head_)), tail_(other.tail_), length_(other.length_) {
+    other.tail_ = nullptr;
+    other.length_ = 0;
 }
 
 template <class T>
 LinkedList<T>& LinkedList<T>::operator=(const LinkedList<T>& other) {
     if (this != &other) {
-        Clear();
-        Node* current = other.head_;
-        while (current != nullptr) {
-            Append(current->data);
-            current = current->next;
-        }
+        LinkedList<T> incoming(other);
+        Swap(incoming);
+    }
+    return *this;
+}
+
+template <class T>
+LinkedList<T>& LinkedList<T>::operator=(LinkedList<T>&& other) noexcept {
+    if (this != &other) {
+        LinkedList<T> incoming(std::move(other));
+        Swap(incoming);
     }
     return *this;
 }
@@ -63,21 +75,19 @@ void LinkedList<T>::CheckIndex(int index) const {
 template <class T>
 typename LinkedList<T>::Node* LinkedList<T>::GetNode(int index) const {
     CheckIndex(index);
-    Node* current = head_;
+    Node* current = head_.Get();
     for (int i = 0; i < index; ++i)
-        current = current->next;
+        current = current->next.Get();
     return current;
 }
 
 template <class T>
 void LinkedList<T>::Clear() {
-    Node* current = head_;
-    while (current != nullptr) {
-        Node* next = current->next;
-        delete current;
-        current = next;
+    // Разрываем цепочку перед удалением узла, чтобы не углублять стек.
+    while (head_) {
+        UnqPtr<Node> current(std::move(head_));
+        head_ = std::move(current->next);
     }
-    head_ = nullptr;
     tail_ = nullptr;
     length_ = 0;
 }
@@ -110,7 +120,7 @@ LinkedList<T> LinkedList<T>::GetSubList(int startIndex, int endIndex) const {
     Node* current = GetNode(startIndex);
     for (int i = startIndex; i <= endIndex; ++i) {
         result.Append(current->data);
-        current = current->next;
+        current = current->next.Get();
     }
     return result;
 }
@@ -122,23 +132,25 @@ int LinkedList<T>::GetLength() const {
 
 template <class T>
 void LinkedList<T>::Append(const T& item) {
-    Node* newNode = new Node(item);
+    UnqPtr<Node> newNode(new Node(item));
+    Node* added = newNode.Get();
     if (length_ == 0) {
-        head_ = tail_ = newNode;
+        head_ = std::move(newNode);
     }
     else {
-        tail_->next = newNode;
-        tail_ = newNode;
+        tail_->next = std::move(newNode);
     }
+    tail_ = added;
     ++length_;
 }
 
 template <class T>
 void LinkedList<T>::Prepend(const T& item) {
-    Node* newNode = new Node(item, head_);
-    head_ = newNode;
+    UnqPtr<Node> newNode(new Node(item));
+    newNode->next = std::move(head_);
+    head_ = std::move(newNode);
     if (length_ == 0)
-        tail_ = newNode;
+        tail_ = head_.Get();
     ++length_;
 }
 
@@ -147,16 +159,18 @@ void LinkedList<T>::InsertAt(const T& item, int index) {
     if (index < 0 || index > length_)
         throw std::out_of_range("Index is out of range");
 
-    Node** current = &head_;
-
-    for (int i = 0; i < index; ++i)
-        current = &(*current)->next;
-
-    *current = new Node(item, *current);
-
-    if ((*current)->next == nullptr)
-        tail_ = *current;
-
+    if (index == 0) {
+        Prepend(item);
+        return;
+    }
+    if (index == length_) {
+        Append(item);
+        return;
+    }
+    Node* previous = GetNode(index - 1);
+    UnqPtr<Node> newNode(new Node(item));
+    newNode->next = std::move(previous->next);
+    previous->next = std::move(newNode);
     ++length_;
 }
 
@@ -164,20 +178,26 @@ template <class T>
 void LinkedList<T>::PopFront() {
     if (length_ == 0)
         throw std::out_of_range("List is empty");
-    Node* old = head_;
-    head_ = head_->next;
-    if (head_ == nullptr) tail_ = nullptr;
-    delete old;
+    UnqPtr<Node> old(std::move(head_));
+    head_ = std::move(old->next);
+    if (!head_) tail_ = nullptr;
     --length_;
+}
+
+template <class T>
+void LinkedList<T>::Swap(LinkedList<T>& other) noexcept {
+    head_.Swap(other.head_);
+    std::swap(tail_, other.tail_);
+    std::swap(length_, other.length_);
 }
 
 template <class T>
 LinkedList<T> LinkedList<T>::Concat(const LinkedList<T>& list) const {
     LinkedList<T> result(*this);
-    Node* current = list.head_;
+    Node* current = list.head_.Get();
     while (current != nullptr) {
         result.Append(current->data);
-        current = current->next;
+        current = current->next.Get();
     }
     return result;
 }

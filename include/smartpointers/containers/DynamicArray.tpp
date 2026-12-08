@@ -4,53 +4,56 @@
 
 template <class T>
 DynamicArray<T>::DynamicArray()
-    : data_(nullptr), size_(0) {
+    : data_(), size_(0) {
 }
 
 template <class T>
-DynamicArray<T>::DynamicArray(int size) {
-    if (size < 0)
-        throw std::invalid_argument("Size cannot be negative");
-    size_ = size;
-    data_ = (size_ > 0) ? new T[size_] : nullptr;
+DynamicArray<T>::DynamicArray(int size)
+    : data_(UnqPtr<T[]>::MakeArray(size)), size_(size) {
 }
 
 template <class T>
-DynamicArray<T>::DynamicArray(const T* items, int count) {
-    if (count < 0)
-        throw std::invalid_argument("Count cannot be negative");
+DynamicArray<T>::DynamicArray(const T* items, int count)
+    : DynamicArray(count) {
     if (items == nullptr && count > 0)
         throw std::invalid_argument("Items cannot be null");
-    size_ = count;
-    data_ = (size_ > 0) ? new T[size_] : nullptr;
     for (int i = 0; i < size_; ++i)
         data_[i] = items[i];
 }
 
 template <class T>
 DynamicArray<T>::DynamicArray(const DynamicArray<T>& other)
-    : size_(other.size_) {
-    data_ = (size_ > 0) ? new T[size_] : nullptr;
+    : DynamicArray(other.size_) {
     for (int i = 0; i < size_; ++i)
         data_[i] = other.data_[i];
 }
 
 template <class T>
+DynamicArray<T>::DynamicArray(DynamicArray<T>&& other) noexcept
+    : data_(std::move(other.data_)), size_(other.size_) {
+    other.size_ = 0;
+}
+
+template <class T>
 DynamicArray<T>& DynamicArray<T>::operator=(const DynamicArray<T>& other) {
     if (this != &other) {
-        T* newData = (other.size_ > 0) ? new T[other.size_] : nullptr;
-        for (int i = 0; i < other.size_; ++i)
-            newData[i] = other.data_[i];
-        delete[] data_;
-        data_ = newData;
-        size_ = other.size_;
+        DynamicArray<T> incoming(other);
+        Swap(incoming);
+    }
+    return *this;
+}
+
+template <class T>
+DynamicArray<T>& DynamicArray<T>::operator=(DynamicArray<T>&& other) noexcept {
+    if (this != &other) {
+        DynamicArray<T> incoming(std::move(other));
+        Swap(incoming);
     }
     return *this;
 }
 
 template <class T>
 DynamicArray<T>::~DynamicArray() {
-    delete[] data_;
 }
 
 template <class T>
@@ -80,13 +83,19 @@ template <class T>
 void DynamicArray<T>::Resize(int newSize) {
     if (newSize < 0)
         throw std::invalid_argument("New size cannot be negative");
-    T* newData = (newSize > 0) ? new T[newSize] : nullptr;
+    if (newSize == size_) return;
+    UnqPtr<T[]> newData = UnqPtr<T[]>::MakeArray(newSize);
     int toCopy = (newSize < size_) ? newSize : size_;
     for (int i = 0; i < toCopy; ++i)
         newData[i] = data_[i];
-    delete[] data_;
-    data_ = newData;
+    data_.Swap(newData);
     size_ = newSize;
+}
+
+template <class T>
+void DynamicArray<T>::Swap(DynamicArray<T>& other) noexcept {
+    data_.Swap(other.data_);
+    std::swap(size_, other.size_);
 }
 
 

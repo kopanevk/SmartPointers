@@ -12,6 +12,7 @@ public:
     ListSequence(const T* items, int count);
     ListSequence(const LinkedList<T>& list);
     ListSequence(const ListSequence<T>& other);
+    ListSequence<T>& operator=(const ListSequence<T>& other) = default;
     virtual ~ListSequence() = default;
 
     const T& GetFirst() const override;
@@ -52,16 +53,22 @@ public:
     MutableListSequence(const T* items, int count);
     MutableListSequence(const LinkedList<T>& list);
     MutableListSequence(const MutableListSequence<T>& other);
+    MutableListSequence<T>& operator=(const MutableListSequence<T>& other) = default;
 
     void RemoveFirst();
 
     class Builder {
     private:
-        MutableListSequence<T>* seq_;
+        UnqPtr<MutableListSequence<T>> seq_;
+        void EnsureSequence();
     public:
         Builder() : seq_(new MutableListSequence<T>()) {}
 
-        ~Builder() { delete seq_; }
+        Builder(const Builder& other) = delete;
+        Builder& operator=(const Builder& other) = delete;
+        Builder(Builder&& other) noexcept = default;
+        Builder& operator=(Builder&& other) noexcept = default;
+        ~Builder() = default;
 
         Builder& Append(const T& item);
         Builder& AppendAll(const T* items, int count);
@@ -81,6 +88,7 @@ public:
     ImmutableListSequence(const T* items, int count);
     ImmutableListSequence(const LinkedList<T>& list);
     ImmutableListSequence(const ImmutableListSequence<T>& other);
+    ImmutableListSequence<T>& operator=(const ImmutableListSequence<T>& other) = default;
 
 protected:
     ListSequence<T>* GetInstance() override;
