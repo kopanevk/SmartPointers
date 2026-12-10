@@ -25,7 +25,7 @@ namespace {
         ShrdPtr<int> emptyCopy(empty);
         CHECK(emptyCopy.UseCount() == 0);
 
-        UnqPtr<int> unique(new int(42));
+        auto unique = UnqPtr<int>::Make(42);
         ShrdPtr<int> first(std::move(unique));
         CHECK(!unique && first.UseCount() == 1 && *first == 42);
         auto second = first;
@@ -45,11 +45,12 @@ namespace {
         // Деструктор должен вызываться ровно один раз, у последнего владельца.
         struct Object {
             int& destroyed;
+            explicit Object(int& destroyed) : destroyed(destroyed) {}
             ~Object() { ++destroyed; }
         };
         int destroyed = 0;
         {
-            ShrdPtr<Object> owner(UnqPtr<Object>(new Object{destroyed}));
+            ShrdPtr<Object> owner(UnqPtr<Object>::Make(destroyed));
             auto copy = owner;
             owner.Reset();
             CHECK(destroyed == 0 && copy.UseCount() == 1);
@@ -57,28 +58,28 @@ namespace {
             CHECK(destroyed == 1);
             copy.Reset();
             CHECK(destroyed == 1);
-            owner = ShrdPtr<Object>(UnqPtr<Object>(new Object{destroyed}));
+            owner = ShrdPtr<Object>(UnqPtr<Object>::Make(destroyed));
         }
         CHECK(destroyed == 2);
     }
 
     void SharedAssignments() {
-        ShrdPtr<int> first(UnqPtr<int>(new int(1)));
-        ShrdPtr<int> second(UnqPtr<int>(new int(2)));
+        ShrdPtr<int> first(UnqPtr<int>::Make(1));
+        ShrdPtr<int> second(UnqPtr<int>::Make(2));
         first = second;
         CHECK(first.UseCount() == 2 && first.Get() == second.Get() && *first == 2);
-        first = ShrdPtr<int>(UnqPtr<int>(new int(3)));
+        first = ShrdPtr<int>(UnqPtr<int>::Make(3));
         CHECK(first.UseCount() == 1 && second.UseCount() == 1);
         first.Swap(second);
         CHECK(*first == 2 && *second == 3);
-        first = ShrdPtr<int>(UnqPtr<int>(new int(4)));
+        first = ShrdPtr<int>(UnqPtr<int>::Make(4));
         CHECK(*first == 4 && first.UseCount() == 1);
         first.Reset();
         CHECK(!first && first.UseCount() == 0 && *second == 3);
     }
 
     void SharedPolymorphism() {
-        auto derived = ShrdPtr<Derived>(UnqPtr<Derived>(new Derived()));
+        auto derived = ShrdPtr<Derived>(UnqPtr<Derived>::Make());
         Right* expected = static_cast<Right*>(derived.Get());
         ShrdPtr<Right> right = derived;
         ShrdPtr<Left> left = derived;
@@ -94,14 +95,14 @@ namespace {
         moved.Reset();
         CHECK(Derived::alive == 0);
 
-        ShrdPtr<Right> fromUnique(UnqPtr<Derived>(new Derived()));
+        ShrdPtr<Right> fromUnique(UnqPtr<Derived>::Make());
         CHECK(fromUnique.UseCount() == 1 && fromUnique->right == 2);
-        ShrdPtr<VirtualBase> virtualBase(UnqPtr<VirtualDerived>(new VirtualDerived()));
+        ShrdPtr<VirtualBase> virtualBase(UnqPtr<VirtualDerived>::Make());
         CHECK(virtualBase->value == 3);
     }
 
     void SharedCopiesDoNotAllocate() {
-        auto derived = ShrdPtr<Derived>(UnqPtr<Derived>(new Derived()));
+        auto derived = ShrdPtr<Derived>(UnqPtr<Derived>::Make());
         Heap::Failure failure(0);
         ShrdPtr<Right> first = derived;
         ShrdPtr<Right> second;
@@ -112,7 +113,7 @@ namespace {
 
     void SharedAllocationFailures() {
         for (int failAt = 0; failAt < 2; ++failAt) {
-            UnqPtr<int> unique(new int(42));
+            auto unique = UnqPtr<int>::Make(42);
             int* address = unique.Get();
             const auto before = Heap::GetStats();
             {
@@ -128,24 +129,24 @@ namespace {
 
         for (int failAt = 0; failAt < 2; ++failAt) {
             const auto before = Heap::GetStats();
-            int* raw = new int(7);
+            auto unique = UnqPtr<int>::Make(7);
             {
                 Heap::Failure failure(failAt);
                 THROWS(std::bad_alloc, [&] {
-                    ShrdPtr<int> candidate{UnqPtr<int>(raw)};
+                    ShrdPtr<int> candidate{UnqPtr<int>(std::move(unique))};
                     Observe(&candidate);
                 }());
             }
             CHECK(Heap::GetStats().blocks == before.blocks && Heap::GetStats().bytes == before.bytes);
         }
 
-        ShrdPtr<int> current(UnqPtr<int>(new int(1)));
+        ShrdPtr<int> current(UnqPtr<int>::Make(1));
         int* address = current.Get();
         const auto before = Heap::GetStats();
-        int* incoming = new int(2);
+        auto incoming = UnqPtr<int>::Make(2);
         {
             Heap::Failure failure(1);
-            THROWS(std::bad_alloc, current = ShrdPtr<int>(UnqPtr<int>(incoming)));
+            THROWS(std::bad_alloc, current = ShrdPtr<int>(UnqPtr<int>(std::move(incoming))));
         }
         CHECK(current.Get() == address && *current == 1 && current.UseCount() == 1);
         CHECK(Heap::GetStats().blocks == before.blocks && Heap::GetStats().bytes == before.bytes);
@@ -153,7 +154,7 @@ namespace {
 
     void SharedManyOwners() {
         const auto before = Heap::GetStats();
-        ShrdPtr<int> object(UnqPtr<int>(new int(42)));
+        ShrdPtr<int> object(UnqPtr<int>::Make(42));
         UnqPtr<ShrdPtr<int>[]> owners(new ShrdPtr<int>[10000], 10000);
         for (int i = 0; i < owners.GetSize(); ++i) owners[i] = object;
         CHECK(object.UseCount() == 10001);
@@ -173,18 +174,18 @@ namespace {
             ShrdPtr<const Right> moved(std::move(copy));
             CHECK(!fromUnique && !copy && !moved && moved.UseCount() == 0);
         }
-        ShrdPtr<Derived> owner(UnqPtr<Derived>(new Derived));
+        ShrdPtr<Derived> owner(UnqPtr<Derived>::Make());
         owner = empty;
         CHECK(!owner && Derived::alive == 0);
-        owner = ShrdPtr<Derived>(UnqPtr<Derived>(new Derived));
+        owner = ShrdPtr<Derived>(UnqPtr<Derived>::Make());
         owner = std::move(empty);
         CHECK(!owner && !empty && Derived::alive == 0);
         owner.Reset();
     }
 
     void ConvertingAssignments() {
-        ShrdPtr<Derived> source(UnqPtr<Derived>(new Derived));
-        ShrdPtr<Right> target(UnqPtr<Derived>(new Derived));
+        ShrdPtr<Derived> source(UnqPtr<Derived>::Make());
+        ShrdPtr<Right> target(UnqPtr<Derived>::Make());
         target = source;
         CHECK(Derived::alive == 1 && source.UseCount() == 2 && target.UseCount() == 2);
         ShrdPtr<const Right> constant;
@@ -207,10 +208,11 @@ namespace {
     void SharedReentrantReset() {
         struct Object {
             ShrdPtr<Object>* owner;
+            explicit Object(ShrdPtr<Object>* owner) : owner(owner) {}
             ~Object() { owner->Reset(); }
         };
         ShrdPtr<Object> owner;
-        owner = ShrdPtr<Object>(UnqPtr<Object>(new Object{&owner}));
+        owner = ShrdPtr<Object>(UnqPtr<Object>::Make(&owner));
         owner.Reset();
         CHECK(!owner && owner.UseCount() == 0);
     }

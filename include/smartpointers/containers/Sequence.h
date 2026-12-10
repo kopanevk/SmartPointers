@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "IEnumerator.h"
+#include <smartpointers/UnqPtr.h>
 
 template <class T>
 class Sequence {
@@ -21,6 +22,6 @@ public:
     virtual T operator[](int index) const = 0;
     virtual Sequence<T>* operator+(const Sequence<T>& other) const = 0;
 
-    virtual IEnumerator<T>* GetEnumerator() const = 0;
+    virtual UnqPtr<IEnumerator<T>> GetEnumerator() const = 0;
 
 };

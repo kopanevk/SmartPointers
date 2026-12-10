@@ -139,16 +139,16 @@ void ArraySequence<T>::RemoveAtInternal(int index) {
 
 template <class T>
 Sequence<T>* ArraySequence<T>::Append(const T& item) {
-    ArraySequence<T>* instance = GetInstance();
-    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->AppendInternal(item);
     return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ArraySequence<T>::Prepend(const T& item) {
-    ArraySequence<T>* instance = GetInstance();
-    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->PrependInternal(item);
     return copy ? copy.Release() : instance;
 }
@@ -157,8 +157,8 @@ template <class T>
 Sequence<T>* ArraySequence<T>::InsertAt(const T& item, int index) {
     if (index < 0 || index > size_)
         throw std::out_of_range("Index is out of range");
-    ArraySequence<T>* instance = GetInstance();
-    UnqPtr<ArraySequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->InsertAtInternal(item, index);
     return copy ? copy.Release() : instance;
 }
@@ -167,7 +167,7 @@ template <class T>
 Sequence<T>* ArraySequence<T>::GetSubsequence(int startIndex, int endIndex) const {
     if (startIndex < 0 || endIndex >= size_ || startIndex > endIndex)
         throw std::out_of_range("Invalid range");
-    UnqPtr<MutableArraySequence<T>> result(new MutableArraySequence<T>());
+    auto result = UnqPtr<MutableArraySequence<T>>::Make();
     for (int i = startIndex; i <= endIndex; ++i)
         result->AppendInternal(items_.Get(i));
     return result.Release();
@@ -175,11 +175,11 @@ Sequence<T>* ArraySequence<T>::GetSubsequence(int startIndex, int endIndex) cons
 
 template <class T>
 Sequence<T>* ArraySequence<T>::Concat(const Sequence<T>& other) const {
-    UnqPtr<MutableArraySequence<T>> result(new MutableArraySequence<T>());
+    auto result = UnqPtr<MutableArraySequence<T>>::Make();
     for (int i = 0; i < size_; ++i)
         result->AppendInternal(items_.Get(i));
 
-    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
+    auto en = other.GetEnumerator();
     while (en->MoveNext())
         result->AppendInternal(en->GetCurrent());
     return result.Release();
@@ -221,11 +221,8 @@ void MutableArraySequence<T>::RemoveAt(int index) {
 }
 
 template <class T>
-ArraySequence<T>* MutableArraySequence<T>::GetInstance() { return this; }
-
-template <class T>
-ArraySequence<T>* MutableArraySequence<T>::Clone() const {
-    return new MutableArraySequence<T>(*this);
+UnqPtr<ArraySequence<T>> MutableArraySequence<T>::CloneForWrite() const {
+    return {};
 }
 
 // ImmutableArraySequence
@@ -243,18 +240,15 @@ ImmutableArraySequence<T>::ImmutableArraySequence(const ImmutableArraySequence<T
     : ArraySequence<T>(other) {}
 
 template <class T>
-ArraySequence<T>* ImmutableArraySequence<T>::GetInstance() { return Clone(); }
-
-template <class T>
-ArraySequence<T>* ImmutableArraySequence<T>::Clone() const {
-    return new ImmutableArraySequence<T>(*this);
+UnqPtr<ArraySequence<T>> ImmutableArraySequence<T>::CloneForWrite() const {
+    return UnqPtr<ImmutableArraySequence<T>>::Make(*this);
 }
 
 // Builder
 
 template <class T>
 void MutableArraySequence<T>::Builder::EnsureSequence() {
-    if (!seq_) seq_.Reset(new MutableArraySequence<T>());
+    if (!seq_) seq_ = UnqPtr<MutableArraySequence<T>>::Make();
 }
 
 template <class T>
@@ -279,15 +273,15 @@ typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::App
 template <class T>
 typename MutableArraySequence<T>::Builder& MutableArraySequence<T>::Builder::AppendSequence(const Sequence<T>& other) {
     EnsureSequence();
-    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
+    auto en = other.GetEnumerator();
     while (en->MoveNext())
         seq_->AppendInternal(en->GetCurrent());
     return *this;
 }
 
 template <class T>
-MutableArraySequence<T>* MutableArraySequence<T>::Builder::Build() {
-    UnqPtr<MutableArraySequence<T>> replacement(new MutableArraySequence<T>());
+UnqPtr<MutableArraySequence<T>> MutableArraySequence<T>::Builder::BuildOwned() {
+    auto replacement = UnqPtr<MutableArraySequence<T>>::Make();
     if (seq_) seq_.Swap(replacement);
-    return replacement.Release();
+    return replacement;
 }

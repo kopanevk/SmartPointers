@@ -60,16 +60,16 @@ void ListSequence<T>::InsertAtInternal(const T& item, int index) {
 
 template <class T>
 Sequence<T>* ListSequence<T>::Append(const T& item) {
-    ListSequence<T>* instance = GetInstance();
-    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->AppendInternal(item);
     return copy ? copy.Release() : instance;
 }
 
 template <class T>
 Sequence<T>* ListSequence<T>::Prepend(const T& item) {
-    ListSequence<T>* instance = GetInstance();
-    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->PrependInternal(item);
     return copy ? copy.Release() : instance;
 }
@@ -78,8 +78,8 @@ template <class T>
 Sequence<T>* ListSequence<T>::InsertAt(const T& item, int index) {
     if (index < 0 || index > GetLength())
         throw std::out_of_range("Index is out of range");
-    ListSequence<T>* instance = GetInstance();
-    UnqPtr<ListSequence<T>> copy(instance == this ? nullptr : instance);
+    auto copy = CloneForWrite();
+    auto* instance = copy ? copy.Get() : this;
     instance->InsertAtInternal(item, index);
     return copy ? copy.Release() : instance;
 }
@@ -95,12 +95,12 @@ Sequence<T>* ListSequence<T>::GetSubsequence(int startIndex, int endIndex) const
 
 template <class T>
 Sequence<T>* ListSequence<T>::Concat(const Sequence<T>& other) const {
-    UnqPtr<MutableListSequence<T>> result(new MutableListSequence<T>());
+    auto result = UnqPtr<MutableListSequence<T>>::Make();
 
-    UnqPtr<IEnumerator<T>> en1(this->GetEnumerator());
+    auto en1 = this->GetEnumerator();
     while (en1->MoveNext())
         result->AppendInternal(en1->GetCurrent());
-    UnqPtr<IEnumerator<T>> en2(other.GetEnumerator());
+    auto en2 = other.GetEnumerator();
     while (en2->MoveNext())
         result->AppendInternal(en2->GetCurrent());
     return result.Release();
@@ -145,13 +145,8 @@ void MutableListSequence<T>::RemoveFirst() {
 }
 
 template <class T>
-ListSequence<T>* MutableListSequence<T>::GetInstance() {
-    return this;
-}
-
-template <class T>
-ListSequence<T>* MutableListSequence<T>::Clone() const {
-    return new MutableListSequence<T>(*this);
+UnqPtr<ListSequence<T>> MutableListSequence<T>::CloneForWrite() const {
+    return {};
 }
 
 // ImmutableListSequence
@@ -177,20 +172,22 @@ ImmutableListSequence<T>::ImmutableListSequence(const ImmutableListSequence<T>& 
 }
 
 template <class T>
-ListSequence<T>* ImmutableListSequence<T>::GetInstance() {
-    return Clone();
+UnqPtr<ListSequence<T>> ImmutableListSequence<T>::CloneForWrite() const {
+    return UnqPtr<ImmutableListSequence<T>>::Make(*this);
 }
 
 template <class T>
-ListSequence<T>* ImmutableListSequence<T>::Clone() const {
-    return new ImmutableListSequence<T>(*this);
+UnqPtr<ImmutableListSequence<T>> ImmutableListSequence<T>::AppendOwned(const T& item) const {
+    auto copy = UnqPtr<ImmutableListSequence<T>>::Make(*this);
+    copy->AppendInternal(item);
+    return copy;
 }
 
 // Builder
 
 template <class T>
 void MutableListSequence<T>::Builder::EnsureSequence() {
-    if (!seq_) seq_.Reset(new MutableListSequence<T>());
+    if (!seq_) seq_ = UnqPtr<MutableListSequence<T>>::Make();
 }
 
 template <class T>
@@ -218,16 +215,16 @@ template <class T>
 typename MutableListSequence<T>::Builder&
 MutableListSequence<T>::Builder::AppendSequence(const Sequence<T>& other) {
     EnsureSequence();
-    UnqPtr<IEnumerator<T>> en(other.GetEnumerator());
+    auto en = other.GetEnumerator();
     while (en->MoveNext())
         seq_->Append(en->GetCurrent());
     return *this;
 }
 
 template <class T>
-MutableListSequence<T>*
-MutableListSequence<T>::Builder::Build() {
-    UnqPtr<MutableListSequence<T>> replacement(new MutableListSequence<T>());
+UnqPtr<MutableListSequence<T>>
+MutableListSequence<T>::Builder::BuildOwned() {
+    auto replacement = UnqPtr<MutableListSequence<T>>::Make();
     if (seq_) seq_.Swap(replacement);
-    return replacement.Release();
+    return replacement;
 }

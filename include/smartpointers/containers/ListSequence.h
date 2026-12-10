@@ -29,7 +29,7 @@ public:
     T operator[](int index) const override; // это можно бы и убрать. O(n) операция. но оно особо не мешает поэтому оставлю
     Sequence<T>* operator+(const Sequence<T>& other) const override;
 
-    IEnumerator<T>* GetEnumerator() const override {
+    UnqPtr<IEnumerator<T>> GetEnumerator() const override {
         return items_.GetEnumerator();
     }
 
@@ -37,8 +37,8 @@ public:
 protected:
     LinkedList<T> items_;
 
-    virtual ListSequence<T>* GetInstance() = 0;
-    virtual ListSequence<T>* Clone() const = 0;
+    // Пустой результат означает, что операция изменяет текущий контейнер.
+    virtual UnqPtr<ListSequence<T>> CloneForWrite() const = 0;
 
     void AppendInternal(const T& item);
     void PrependInternal(const T& item);
@@ -62,7 +62,7 @@ public:
         UnqPtr<MutableListSequence<T>> seq_;
         void EnsureSequence();
     public:
-        Builder() : seq_(new MutableListSequence<T>()) {}
+        Builder() : seq_(UnqPtr<MutableListSequence<T>>::Make()) {}
 
         Builder(const Builder& other) = delete;
         Builder& operator=(const Builder& other) = delete;
@@ -73,12 +73,12 @@ public:
         Builder& Append(const T& item);
         Builder& AppendAll(const T* items, int count);
         Builder& AppendSequence(const Sequence<T>& other);
-        MutableListSequence<T>* Build();
+        MutableListSequence<T>* Build() { return BuildOwned().Release(); }
+        UnqPtr<MutableListSequence<T>> BuildOwned();
     };
 
 protected:
-    ListSequence<T>* GetInstance() override;
-    ListSequence<T>* Clone() const override;
+    UnqPtr<ListSequence<T>> CloneForWrite() const override;
 };
 
 template <class T>
@@ -90,9 +90,10 @@ public:
     ImmutableListSequence(const ImmutableListSequence<T>& other);
     ImmutableListSequence<T>& operator=(const ImmutableListSequence<T>& other) = default;
 
+    UnqPtr<ImmutableListSequence<T>> AppendOwned(const T& item) const;
+
 protected:
-    ListSequence<T>* GetInstance() override;
-    ListSequence<T>* Clone() const override;
+    UnqPtr<ListSequence<T>> CloneForWrite() const override;
 };
 
 

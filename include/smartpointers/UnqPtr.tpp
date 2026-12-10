@@ -13,6 +13,12 @@ UnqPtr<T>::UnqPtr(U* ptr) noexcept
 }
 
 template <class T>
+template <class... Args>
+UnqPtr<T> UnqPtr<T>::Make(Args&&... args) {
+    return UnqPtr<T>(new std::remove_volatile_t<T>(std::forward<Args>(args)...));
+}
+
+template <class T>
 UnqPtr<T>::UnqPtr(UnqPtr<T>&& other) noexcept
     : ptr_(other.ptr_), owned_(other.owned_), deleter_(other.deleter_) {
     other.Clear();
@@ -79,14 +85,6 @@ void UnqPtr<T>::Reset() noexcept {
     auto oldDeleter = deleter_;
     Clear();
     if (oldDeleter != nullptr) oldDeleter(oldOwned);
-}
-
-template <class T>
-template <class U, class>
-void UnqPtr<T>::Reset(U* ptr) noexcept {
-    if (ptr == ptr_) return;
-    UnqPtr<T> incoming(ptr);
-    Swap(incoming);
 }
 
 template <class T>

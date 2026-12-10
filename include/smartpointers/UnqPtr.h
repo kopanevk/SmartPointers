@@ -17,11 +17,6 @@ class UnqPtr {
 public:
     UnqPtr() noexcept;
 
-    template <class U, class = std::enable_if_t<
-        std::is_convertible<U*, T*>::value &&
-        std::is_convertible<U*, const void*>::value>>
-    explicit UnqPtr(U* ptr) noexcept;
-
     UnqPtr(const UnqPtr<T>& other) = delete;
     UnqPtr<T>& operator=(const UnqPtr<T>& other) = delete;
 
@@ -39,17 +34,20 @@ public:
     T* Release() noexcept;
     void Reset() noexcept;
 
-    template <class U, class = std::enable_if_t<
-        std::is_convertible<U*, T*>::value &&
-        std::is_convertible<U*, const void*>::value>>
-    void Reset(U* ptr) noexcept;
-
     void Swap(UnqPtr<T>& other) noexcept;
     T& operator*() const;
     T* operator->() const;
     explicit operator bool() const noexcept;
 
+    template <class... Args>
+    static UnqPtr<T> Make(Args&&... args);
+
 private:
+    template <class U, class = std::enable_if_t<
+        std::is_convertible<U*, T*>::value &&
+        std::is_convertible<U*, const void*>::value>>
+    explicit UnqPtr(U* ptr) noexcept;
+
     T* ptr_; // для доступа
     // Исходный адрес сохраняется даже при смещении указателя к базовому классу.
     // const позволяет владеть также объектами const T без снятия константности.

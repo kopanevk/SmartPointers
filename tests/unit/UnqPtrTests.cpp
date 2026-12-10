@@ -9,7 +9,8 @@ namespace {
     static_assert(!std::is_copy_assignable<UnqPtr<int>>::value);
     static_assert(std::is_nothrow_move_constructible<UnqPtr<int>>::value);
     static_assert(std::is_nothrow_move_assignable<UnqPtr<int>>::value);
-    static_assert(std::is_constructible<UnqPtr<Right>, Derived*>::value);
+    static_assert(!std::is_constructible<UnqPtr<int>, int*>::value);
+    static_assert(!std::is_constructible<UnqPtr<Right>, Derived*>::value);
     static_assert(std::is_assignable<UnqPtr<Right>&, UnqPtr<Derived>&&>::value);
     static_assert(!std::is_constructible<UnqPtr<Derived>, UnqPtr<Right>&&>::value);
     static_assert(!std::is_constructible<UnqPtr<Right>, PrivateDerived*>::value);
@@ -28,8 +29,7 @@ namespace {
 
     void EmptyAccess() {
         UnqPtr<int> empty;
-        UnqPtr<int> null(static_cast<int*>(nullptr));
-        CHECK(!empty && !null && empty.Get() == nullptr);
+        CHECK(!empty && empty.Get() == nullptr);
         THROWS(std::logic_error, *empty);
         UnqPtr<Right> emptyObject;
         THROWS(std::logic_error, emptyObject->right);
@@ -38,11 +38,14 @@ namespace {
     }
 
     void MoveAndRelease() {
-        UnqPtr<int> first(new int(42));
+        int value = 42;
+        auto first = UnqPtr<int>::Make(value);
+        auto independent = UnqPtr<int>::Make(value);
+        CHECK(first.Get() != &value && first.Get() != independent.Get());
         int* address = first.Get();
         UnqPtr<int> second(std::move(first));
         CHECK(!first && second.Get() == address && *second == 42);
-        first = UnqPtr<int>(new int(7));
+        first = UnqPtr<int>::Make(7);
         first = std::move(second);
         CHECK(!second && first.Get() == address && *first == 42);
         auto& same = first;
@@ -53,57 +56,53 @@ namespace {
         delete released;
         UnqPtr<int> empty(std::move(first));
         CHECK(!empty);
-        empty.Reset(new int(9));
+        empty = UnqPtr<int>::Make(9);
         empty = std::move(first);
         CHECK(!empty);
     }
 
     void ResetAndSwap() {
-        UnqPtr<int> owner(new int(1));
-        int* address = owner.Get();
-        owner.Reset(address);
-        CHECK(owner.Get() == address && *owner == 1);
-        owner.Reset(new int(2));
+        auto owner = UnqPtr<int>::Make(1);
+        owner = UnqPtr<int>::Make(2);
         CHECK(*owner == 2);
         UnqPtr<int> empty;
         owner.Swap(empty);
         CHECK(!owner && *empty == 2);
         empty.Swap(empty);
         CHECK(*empty == 2);
-        empty.Reset(static_cast<int*>(nullptr));
+        empty.Reset();
         CHECK(!empty);
     }
 
     void Polymorphism() {
-        UnqPtr<Derived> derived(new Derived);
+        auto derived = UnqPtr<Derived>::Make();
         Right* expected = static_cast<Right*>(derived.Get());
         UnqPtr<Right> right(std::move(derived));
         CHECK(!derived && right.Get() == expected && right->right == 2);
         right.Reset();
         CHECK(Derived::alive == 0);
-        right.Reset(new Derived);
-        right = UnqPtr<Derived>(new Derived);
+        right = UnqPtr<Derived>::Make();
         CHECK(Derived::alive == 1 && right->right == 2);
         right = std::move(derived);
         CHECK(!right && Derived::alive == 0);
-        UnqPtr<Right> direct(new Derived);
+        UnqPtr<Right> direct = UnqPtr<Derived>::Make();
         CHECK(direct->right == 2);
-        UnqPtr<VirtualBase> base(UnqPtr<VirtualDerived>(new VirtualDerived));
+        UnqPtr<VirtualBase> base = UnqPtr<VirtualDerived>::Make();
         CHECK(base->value == 3 && VirtualDerived::alive == 1);
         base.Reset();
         CHECK(VirtualDerived::alive == 0);
     }
 
     void ConstAndAlignment() {
-        UnqPtr<int> original(new int(42));
+        auto original = UnqPtr<int>::Make(42);
         UnqPtr<const int> constant(std::move(original));
         CHECK(!original && *constant == 42);
-        UnqPtr<const int> constructed(new const int(9));
+        auto constructed = UnqPtr<const int>::Make(9);
         CHECK(*constructed == 9);
-        UnqPtr<Aligned> aligned(new Aligned);
+        auto aligned = UnqPtr<Aligned>::Make();
         CHECK(reinterpret_cast<std::uintptr_t>(aligned.Get()) % alignof(Aligned) == 0);
         CHECK(aligned->value == 0);
-        UnqPtr<NonCopyable> nonCopyable(new NonCopyable);
+        auto nonCopyable = UnqPtr<NonCopyable>::Make();
         CHECK(nonCopyable);
     }
 
@@ -120,22 +119,22 @@ namespace {
         };
         int destroyed = 0;
         {
-            UnqPtr<Object> owner(new Object(42, destroyed));
+            auto owner = UnqPtr<Object>::Make(42, destroyed);
             Object* address = owner.Get();
-            THROWS(std::runtime_error, owner.Reset(new Object(9, destroyed, true)));
+            THROWS(std::runtime_error, owner = UnqPtr<Object>::Make(9, destroyed, true));
             CHECK(owner.Get() == address && destroyed == 0);
             {
                 Heap::Failure failure(0);
-                THROWS(std::bad_alloc, owner.Reset(new Object(9, destroyed)));
+                THROWS(std::bad_alloc, owner = UnqPtr<Object>::Make(9, destroyed));
             }
             CHECK(owner.Get() == address && owner->value == 42 && destroyed == 0);
-            owner.Reset(new Object(7, destroyed));
+            owner = UnqPtr<Object>::Make(7, destroyed);
             CHECK(owner->value == 7 && destroyed == 1);
             Object* released = owner.Release();
             CHECK(!owner && destroyed == 1);
             delete released;
             CHECK(destroyed == 2);
-            owner.Reset(new Object(8, destroyed));
+            owner = UnqPtr<Object>::Make(8, destroyed);
         }
         CHECK(destroyed == 3);
     }
@@ -143,10 +142,11 @@ namespace {
     void ReentrantReset() {
         struct Object {
             UnqPtr<Object>* owner;
+            explicit Object(UnqPtr<Object>* owner) : owner(owner) {}
             ~Object() { owner->Reset(); }
         };
         UnqPtr<Object> owner;
-        owner.Reset(new Object{&owner});
+        owner = UnqPtr<Object>::Make(&owner);
         owner.Reset();
         CHECK(!owner);
     }

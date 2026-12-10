@@ -63,9 +63,10 @@ namespace {
 
     template <class P>
     P MakeOwner(int value) {
-        if constexpr (std::is_same_v<P, Shared>) return Shared(Unique(new int(value)));
+        if constexpr (std::is_same_v<P, Shared>) return Shared(Unique::Make(value));
         else if constexpr (std::is_same_v<P, StdShared>) return std::make_shared<int>(value);
-        else return P(new int(value));
+        else if constexpr (std::is_same_v<P, Unique>) return Unique::Make(value);
+        else return std::make_unique<int>(value);
     }
 
     template <class T> auto Get(const UnqPtr<T>& ptr) { return ptr.Get(); }
@@ -104,6 +105,7 @@ namespace {
         if constexpr (op == OwnerOp::reset_with_copy)
             for (int i = 0; i < n; ++i) to[i] = from[i];
         std::vector<decltype(Get(from[0]))> detached(op == OwnerOp::release ? n : 0);
+        std::vector<std::unique_ptr<int>> released(op == OwnerOp::release ? n : 0);
         Count checkedOwners = 0;
         Observe(from.data());
         if constexpr (useTarget) Observe(to.data());
@@ -128,10 +130,7 @@ namespace {
             if constexpr (op == OwnerOp::count || op == OwnerOp::empty_access) Observe(&checkedOwners);
         });
         if constexpr (op == OwnerOp::release) {
-            for (int i = 0; i < n; ++i) {
-                Require(!from[i]);
-                from[i] = P(detached[i]);
-            }
+            for (int i = 0; i < n; ++i) released[i].reset(detached[i]);
         }
         for (int i = 0; i < n; ++i) {
             if constexpr (useTarget) {
@@ -148,8 +147,8 @@ namespace {
                 Require(Get(from[i]) == Get(to[i]) && Owners(from[i]) == 2);
             if constexpr (op == OwnerOp::reset_with_copy) Require(Owners(to[i]) == 1);
             if constexpr (op == OwnerOp::release) {
-                Require(from[i] && *from[i] == i);
-                sample.checksum += *from[i];
+                Require(!from[i] && released[i] && *released[i] == i);
+                sample.checksum += *released[i];
             }
         }
         if constexpr (op == OwnerOp::count || op == OwnerOp::empty_access) {
@@ -191,10 +190,12 @@ namespace {
         std::vector<Pointer<Base>> base(n);
         for (int i = 0; i < n; ++i) {
             if constexpr (std::is_same_v<Pointer<Derived>, ShrdPtr<Derived>>)
-                derived[i] = ShrdPtr<Derived>(UnqPtr<Derived>(new Derived(i)));
+                derived[i] = ShrdPtr<Derived>(UnqPtr<Derived>::Make(i));
             else if constexpr (std::is_same_v<Pointer<Derived>, std::shared_ptr<Derived>>)
                 derived[i] = std::make_shared<Derived>(i);
-            else derived[i] = Pointer<Derived>(new Derived(i));
+            else if constexpr (std::is_same_v<Pointer<Derived>, UnqPtr<Derived>>)
+                derived[i] = UnqPtr<Derived>::Make(i);
+            else derived[i] = std::make_unique<Derived>(i);
         }
         Observe(derived.data());
         auto sample = Time([&] {
@@ -321,7 +322,7 @@ namespace {
     }
 
     Count Sum(const Sequence<int>& seq) {
-        std::unique_ptr<IEnumerator<int>> it(seq.GetEnumerator());
+        auto it = seq.GetEnumerator();
         Count sum = 0;
         while (it->MoveNext()) sum += it->GetCurrent();
         return sum;

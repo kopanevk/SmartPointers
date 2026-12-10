@@ -79,8 +79,8 @@ public:
         }
     };
 
-    IEnumerator<T>* GetEnumerator() const {
-        return new Enumerator(head_.Get());
+    UnqPtr<IEnumerator<T>> GetEnumerator() const {
+        return UnqPtr<Enumerator>::Make(head_.Get());
     }
 };
 

@@ -51,13 +51,13 @@ private:
     };
 
 public:
-    IEnumerator<T>* GetEnumerator() const override {
-        return new Enumerator(this);
+    UnqPtr<IEnumerator<T>> GetEnumerator() const override {
+        return UnqPtr<Enumerator>::Make(this);
     }
 
 protected:
-    virtual ArraySequence<T>* GetInstance() = 0;
-    virtual ArraySequence<T>* Clone() const = 0;
+    // Пустой результат означает, что операция изменяет текущий контейнер.
+    virtual UnqPtr<ArraySequence<T>> CloneForWrite() const = 0;
 
     void AppendInternal(const T& item);
     void PrependInternal(const T& item);
@@ -90,7 +90,7 @@ public:
         UnqPtr<MutableArraySequence<T>> seq_;
         void EnsureSequence();
     public:
-        Builder() : seq_(new MutableArraySequence<T>()) {}
+        Builder() : seq_(UnqPtr<MutableArraySequence<T>>::Make()) {}
         Builder(const Builder& other) = delete;
         Builder& operator=(const Builder& other) = delete;
         Builder(Builder&& other) noexcept = default;
@@ -100,12 +100,12 @@ public:
         Builder& Append(const T& item);
         Builder& AppendAll(const T* items, int count);
         Builder& AppendSequence(const Sequence<T>& other);
-        MutableArraySequence<T>* Build();
+        MutableArraySequence<T>* Build() { return BuildOwned().Release(); }
+        UnqPtr<MutableArraySequence<T>> BuildOwned();
     };
 
 protected:
-    ArraySequence<T>* GetInstance() override;
-    ArraySequence<T>* Clone() const override;
+    UnqPtr<ArraySequence<T>> CloneForWrite() const override;
 };
 
 
@@ -118,8 +118,7 @@ public:
     ImmutableArraySequence<T>& operator=(const ImmutableArraySequence<T>& other) = default;
 
 protected:
-    ArraySequence<T>* GetInstance() override;
-    ArraySequence<T>* Clone() const override;
+    UnqPtr<ArraySequence<T>> CloneForWrite() const override;
 };
 
 #include "ArraySequence.tpp"

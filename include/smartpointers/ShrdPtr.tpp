@@ -13,8 +13,8 @@ ShrdPtr<T>::ShrdPtr(UnqPtr<U>&& other)
 
     // Обе аллокации защищены. Владение other передаётся только после
     // успешного выделения памяти для счётчика и ведущего UnqPtr.
-    UnqPtr<std::size_t> count(new std::size_t(1));
-    UnqPtr<UnqPtr<U>> master(new UnqPtr<U>(std::move(other)));
+    auto count = UnqPtr<std::size_t>::Make(1);
+    auto master = UnqPtr<UnqPtr<U>>::Make(std::move(other));
 
     ptr_ = master->Get();
     master_ = master.Release();

@@ -97,12 +97,12 @@ namespace {
                                 [](Object*& p) { delete p; p = nullptr; });
     }
     Result RunUnique(int count) {
-        return Measure<UnqPtr<Object>>(count, [](int i) { return UnqPtr<Object>(new Object(i)); },
+        return Measure<UnqPtr<Object>>(count, [](int i) { return UnqPtr<Object>::Make(i); },
                                       [](UnqPtr<Object>& p) { p.Reset(); });
     }
     Result RunShared(int count) {
         return Measure<ShrdPtr<Object>>(count,
-            [](int i) { return ShrdPtr<Object>(UnqPtr<Object>(new Object(i))); },
+            [](int i) { return ShrdPtr<Object>(UnqPtr<Object>::Make(i)); },
             [](ShrdPtr<Object>& p) { p.Reset(); });
     }
     Result RunStdUnique(int count) {

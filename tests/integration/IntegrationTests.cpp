@@ -47,10 +47,11 @@ namespace {
     void SharedOwnersInContainers() {
         struct Object {
             int& destroyed;
+            explicit Object(int& destroyed) : destroyed(destroyed) {}
             ~Object() { ++destroyed; }
         };
         int destroyed = 0;
-        ShrdPtr<Object> object(UnqPtr<Object>(new Object{destroyed}));
+        ShrdPtr<Object> object(UnqPtr<Object>::Make(destroyed));
         DynamicArray<ShrdPtr<Object>> storage(2);
         storage[0] = object;
         storage[1] = object;
@@ -158,7 +159,7 @@ namespace {
             int value_;
         };
     public:
-        IEnumerator<int>* GetEnumerator() const override { return new Enumerator; }
+        UnqPtr<IEnumerator<int>> GetEnumerator() const override { return UnqPtr<Enumerator>::Make(); }
         static int LiveEnumerators() { return Enumerator::alive; }
     };
 
@@ -177,13 +178,13 @@ namespace {
         THROWS(std::runtime_error, arrayBuilder.AppendSequence(source));
         THROWS(std::runtime_error, listBuilder.AppendSequence(source));
         CHECK(BrokenEnumeration::LiveEnumerators() == 0);
-        UnqPtr<MutableArraySequence<int>> arrayResult(arrayBuilder.Build());
-        UnqPtr<MutableListSequence<int>> listResult(listBuilder.Build());
+        auto arrayResult = arrayBuilder.BuildOwned();
+        auto listResult = listBuilder.BuildOwned();
     }
 
     void PolymorphicContainerOwnership() {
         const auto before = Heap::GetStats();
-        UnqPtr<MutableArraySequence<int>> unique(new MutableArraySequence<int>());
+        auto unique = UnqPtr<MutableArraySequence<int>>::Make();
         unique->Append(42);
         ShrdPtr<MutableArraySequence<int>> concrete(std::move(unique));
         ShrdPtr<Sequence<int>> base = concrete;
@@ -199,8 +200,8 @@ namespace {
         using Builder = typename SequenceType::Builder;
         static_assert(!std::is_copy_constructible<Builder>::value);
         static_assert(!std::is_copy_assignable<Builder>::value);
-        auto object = ShrdPtr<int>(UnqPtr<int>(new int(7)));
-        auto replaced = ShrdPtr<int>(UnqPtr<int>(new int(99)));
+        auto object = ShrdPtr<int>(UnqPtr<int>::Make(7));
+        auto replaced = ShrdPtr<int>(UnqPtr<int>::Make(99));
         Builder source;
         source.Append(object);
         Builder target;
@@ -215,11 +216,11 @@ namespace {
         CHECK(object.UseCount() == 3);
         {
             Heap::Failure failure(0);
-            THROWS(std::bad_alloc, moved.Build());
+            THROWS(std::bad_alloc, moved.BuildOwned());
         }
         CHECK(object.UseCount() == 3 && *object == 7);
-        UnqPtr<SequenceType> first(moved.Build());
-        UnqPtr<SequenceType> second(source.Build());
+        auto first = moved.BuildOwned();
+        auto second = source.BuildOwned();
         CHECK(first->GetFirst().Get() == object.Get() && second->GetFirst().Get() == object.Get());
         CHECK(object.UseCount() == 3);
         first.Reset();

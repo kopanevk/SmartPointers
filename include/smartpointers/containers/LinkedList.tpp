@@ -132,7 +132,7 @@ int LinkedList<T>::GetLength() const {
 
 template <class T>
 void LinkedList<T>::Append(const T& item) {
-    UnqPtr<Node> newNode(new Node(item));
+    auto newNode = UnqPtr<Node>::Make(item);
     Node* added = newNode.Get();
     if (length_ == 0) {
         head_ = std::move(newNode);
@@ -146,7 +146,7 @@ void LinkedList<T>::Append(const T& item) {
 
 template <class T>
 void LinkedList<T>::Prepend(const T& item) {
-    UnqPtr<Node> newNode(new Node(item));
+    auto newNode = UnqPtr<Node>::Make(item);
     newNode->next = std::move(head_);
     head_ = std::move(newNode);
     if (length_ == 0)
@@ -168,7 +168,7 @@ void LinkedList<T>::InsertAt(const T& item, int index) {
         return;
     }
     Node* previous = GetNode(index - 1);
-    UnqPtr<Node> newNode(new Node(item));
+    auto newNode = UnqPtr<Node>::Make(item);
     newNode->next = std::move(previous->next);
     previous->next = std::move(newNode);
     ++length_;

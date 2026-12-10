@@ -26,7 +26,7 @@ namespace {
 
     void DemoUnique(std::ostream& output) {
         output << "\nUnqPtr<T>: передача исключительного владения\n";
-        auto first = UnqPtr<Tracked>(new Tracked(42, output));
+        auto first = UnqPtr<Tracked>::Make(42, output);
         output << "  first -> " << first->GetValue() << '\n';
         UnqPtr<Tracked> second(std::move(first));
         output << "  После перемещения first пуст: " << (first ? "нет" : "да")
@@ -42,7 +42,7 @@ namespace {
             ~Derived() { *output << "  Деструктор Derived вызван через владельца Right\n"; }
         };
         output << "  Преобразование Derived -> Right, деструктор Right не виртуальный:\n";
-        UnqPtr<Right> base(UnqPtr<Derived>(new Derived(output)));
+        UnqPtr<Right> base = UnqPtr<Derived>::Make(output);
         output << "  Поле базового класса: " << base->right << '\n';
         base.Reset();
     }
@@ -67,7 +67,7 @@ namespace {
 
     void DemoShared(std::ostream& output) {
         output << "\nShrdPtr<T>: одна группа совместного владения\n";
-        auto unique = UnqPtr<Tracked>(new Tracked(7, output));
+        auto unique = UnqPtr<Tracked>::Make(7, output);
         ShrdPtr<Tracked> first(std::move(unique));
         output << "  UnqPtr пуст: " << (unique ? "нет" : "да")
                << ", владельцев: " << first.UseCount() << '\n';
@@ -84,7 +84,7 @@ namespace {
     }
 
     void PrintSequence(const Sequence<int>& sequence, std::ostream& output) {
-        UnqPtr<IEnumerator<int>> iterator(sequence.GetEnumerator());
+        auto iterator = sequence.GetEnumerator();
         output << '[';
         bool first = true;
         while (iterator->MoveNext()) {
@@ -97,7 +97,7 @@ namespace {
 
     void DemoContainers(std::ostream& output) {
         output << "\nКонтейнеры на умных указателях\n";
-        auto object = ShrdPtr<Tracked>(UnqPtr<Tracked>(new Tracked(100, output)));
+        auto object = ShrdPtr<Tracked>(UnqPtr<Tracked>::Make(100, output));
         MutableArraySequence<ShrdPtr<Tracked>> array;
         MutableListSequence<ShrdPtr<Tracked>> list;
         array.Append(object);
@@ -113,14 +113,14 @@ namespace {
         list.RemoveFirst();
 
         int items[] = {1, 2, 3};
-        UnqPtr<Sequence<int>> mutableSequence(new MutableArraySequence<int>(items, 3));
+        UnqPtr<Sequence<int>> mutableSequence = UnqPtr<MutableArraySequence<int>>::Make(items, 3);
         Sequence<int>* same = mutableSequence->Append(4);
         output << "  Mutable изменяет тот же контейнер: "
                << (same == mutableSequence.Get() ? "да " : "нет ");
         PrintSequence(*mutableSequence, output);
         output << '\n';
-        UnqPtr<Sequence<int>> immutable(new ImmutableListSequence<int>(items, 3));
-        UnqPtr<Sequence<int>> changed(immutable->Append(4));
+        auto immutable = UnqPtr<ImmutableListSequence<int>>::Make(items, 3);
+        auto changed = immutable->AppendOwned(4);
         output << "  Immutable сохраняет исходный контейнер: ";
         PrintSequence(*immutable, output);
         output << "; результат Append: ";

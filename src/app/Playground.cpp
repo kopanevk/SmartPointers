@@ -188,7 +188,7 @@ namespace {
             const int from = ReadInt("Указатель U (1..2): ", 1, 2) - 1;
             if (action == 1) {
                 const int value = ReadInt("Значение объекта: ");
-                unique_[from].Reset(new Object(nextId_++, value, output_));
+                unique_[from] = UnqPtr<Object>::Make(nextId_++, value, output_);
             }
             else if (action == 2) {
                 Object& object = *unique_[from];
@@ -235,7 +235,7 @@ namespace {
             const int from = ReadInt("Указатель S (1..3): ", 1, 3) - 1;
             if (action == 1) {
                 const int value = ReadInt("Значение объекта: ");
-                shared_[from] = ShrdPtr<Object>(UnqPtr<Object>(new Object(nextId_++, value, output_)));
+                shared_[from] = ShrdPtr<Object>(UnqPtr<Object>::Make(nextId_++, value, output_));
             }
             else if (action == 2 || action == 3) {
                 const int to = ReadInt("Получатель S (1..3): ", 1, 3) - 1;
