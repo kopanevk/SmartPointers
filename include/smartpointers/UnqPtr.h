@@ -106,4 +106,10 @@ private:
     static void CheckArray(const T* data, int count);
 };
 
+template <class T>
+UnqPtr<T> MakeUnq(const T& value);
+
+template <class T, class... Args>
+UnqPtr<T> MakeUnq(Args&&... args);
+
 #include "UnqPtr.tpp"

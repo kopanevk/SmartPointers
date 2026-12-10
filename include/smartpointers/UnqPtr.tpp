@@ -19,6 +19,16 @@ UnqPtr<T> UnqPtr<T>::Make(Args&&... args) {
 }
 
 template <class T>
+UnqPtr<T> MakeUnq(const T& value) {
+    return UnqPtr<T>::Make(value);
+}
+
+template <class T, class... Args>
+UnqPtr<T> MakeUnq(Args&&... args) {
+    return UnqPtr<T>::Make(std::forward<Args>(args)...);
+}
+
+template <class T>
 UnqPtr<T>::UnqPtr(UnqPtr<T>&& other) noexcept
     : ptr_(other.ptr_), owned_(other.owned_), deleter_(other.deleter_) {
     other.Clear();
